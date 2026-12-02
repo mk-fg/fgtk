@@ -324,10 +324,10 @@ def ffmpeg_extract_atts(src_list, p_dst, replace=False, quiet=False):
 						(tags := s.get('tags', dict())).get('filename'), tags.get('mimetype') )
 					if not ( 'font' in s.tags.mimetype.lower()
 						or re.fullmatch(r'(?i).*\.(ttf|tte|dfont|otf|otc|ttc)', fn) ): continue
-					if not re.fullmatch(r'[\x20-7e\w]+\.\w+', fn): errx = ['Bad filename']
+					if not re.fullmatch(r'[\x20-7e\w~]+\.\w+', fn): errx = ['Bad filename']
 					else: errx = _ffmpeg_extract(n, fn_tmp)
 					if (p := (p_last / fn_tmp)) and (errx or not p.is_file()):
-						p.remove(missing_ok=True)
+						p.unlink(missing_ok=True)
 						for err in errx or ['Failed to extract file']:
 							if not err or err == 'At least one output file must be specified': continue
 							elif (en := errs_dedup.setdefault(err, em := len(errs))) != em:
