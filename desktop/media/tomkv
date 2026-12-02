@@ -364,7 +364,7 @@ def ffmpeg_extract_atts(src_list, p_dst, replace=False, quiet=False):
 	ext = list()
 	if new_sz: ext.append(f' [ +{sz_repr(sum(new_sz))} ]')
 	if warn_n: ext.append(f', {warn_n:,d} WARNING(s)')
-	print( f'Found/added {len(found):,d} / {len(new_sz):,d} font(s),'
+	print( f'Added/found {len(new_sz):,d} / {len(found):,d} font(s),'
 		f' {len(csums):,d} in dir total, from {len(src_list):,d} source file(s){"".join(ext)}' )
 	return bool(warn_n and not quiet)
 
