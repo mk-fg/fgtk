@@ -45,7 +45,7 @@ def main(args=None):
 		formatter_class=argparse.RawTextHelpFormatter, description=dd(f'''
 			Detect/deduplicate files in a dir by hash of their contents.
 			Just prints detected duplicate files by default, filtered by any --pick-* opts.
-			Ignores symlinks.'''))
+			Files considered to be "duplicates" are printed with "--" prefix. Ignores symlinks.'''))
 	parser.add_argument('files_or_dir', nargs='*', help=dd('''
 		Directory to operate on (default=cwd) or a list of filenames in current dir.'''))
 
@@ -58,7 +58,7 @@ def main(args=None):
 	group = parser.add_argument_group('Picking "original" file for deduplication',
 		description='Can be combined, in case one of the picks still leaves multiple results')
 	group.add_argument('-S', '--pick-sort', metavar='attr[:flags][:n]', action='append', help=dd('''
-		Which file to leave as-is (or pick as origin) with -l/--symlink option,
+		Which file to keep or leave as-is (pick as origin) with -l/--symlink option,
 			by sorting them using some filename attribute (case-insensitive by default)
 			and picking Nth one (default=first) from resulting list.
 		Should be "<attr>[:<flags>][:<n>]",
