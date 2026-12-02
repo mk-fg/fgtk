@@ -47,7 +47,7 @@ def main(args=None):
 			Just prints detected duplicate files by default, filtered by any --pick-* opts.
 			Files considered to be "duplicates" are printed with "--" prefix. Ignores symlinks.'''))
 	parser.add_argument('files_or_dir', nargs='*', help=dd('''
-		Directory to operate on (default=cwd) or a list of filenames in current dir.'''))
+		Directory to operate on (default=cwd) or a list of filenames/paths in current/same dir.'''))
 
 	group = parser.add_argument_group('How to deduplicate (default = just print duplicates)')
 	group.add_argument('-l', '--symlink', action='store_true', help=dd('''
@@ -91,10 +91,13 @@ def main(args=None):
 	if (chdir := len(opts.files_or_dir or list())) <= 1:
 		if chdir: os.chdir(opts.files_or_dir[0])
 		ps = pl.Path('.').iterdir()
-	else:
-		if any('/' in p for p in opts.files_or_dir): parser.error(
-			'Multiple arguments must be filenames in current dir, not paths of any kind' )
-		ps = list(map(pl.Path, opts.files_or_dir))
+	elif ps := list(map(pl.Path, opts.files_or_dir)):
+		if any('/' in p for p in opts.files_or_dir):
+			p_dir = ps[0].parent
+			if not all(p.parent == p_dir for p in ps): parser.error(
+				'Multiple arguments must be filenames in current dir, or paths in same dir' )
+			os.chdir(p_dir); ps = list(pl.Path(p.name) for p in ps)
+	else: parser.error('No dir/files specified')
 
 	dups = dict()
 	for p in sorted(ps):
