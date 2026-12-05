@@ -107,8 +107,10 @@ def main(argv=None):
 		Parses timestamps as relative short times (e.g. "30s", "10min", "1h 20m", etc),
 			iso8601-ish times/dates or falls back to just using "date" binary,
 			which parses a lot of different other absolute/relative formats.'''))
-	parser.add_argument('-q', '--quiet', action='store_true',
-		help='Print parsed time, but suppress countdown, acting more like "sleep" binary.')
+	parser.add_argument('-q', '--no-count', action='store_true',
+		help='Suppress countdown and "finished" message, acting more like "sleep" binary.')
+	parser.add_argument('--qq', '--no-parsed', action='store_true',
+		help='Skip printing "parsed as ..." line at the start.')
 	parser.add_argument('-i', '--update-interval', type=float, metavar='sec', default=3,
 		help='Countdown timer update interval, in seconds. Default: %(default)ss')
 	parser.add_argument('-r', '--random', action='store_true', help=dd('''
@@ -123,7 +125,7 @@ def main(argv=None):
 		parser.error(
 			'Specified time-spec argument(s) cannot be in the past:\n'
 			f'  {ts_str!r} - parsed as {ts} [{ts_repr(ts, printf="%s ago")}]' )
-	print( f'Parsed time-spec {ts_str!r} as {ts}'
+	if not opts.qq: print( f'Parsed time-spec {ts_str!r} as {ts}'
 		f' [{ts_repr(ts, printf="in %s")}{" or less" if opts.random else ""}]', flush=True )
 
 	delay_min, line_wipe = 0.1, '\x1b[2K\x1b[\rb'
@@ -133,14 +135,14 @@ def main(argv=None):
 		tdx, tdx_pad = tsx - tsx_now, len(tdx_str)
 		if opts.random: tdx = random.random() * tdx
 		delay = max(tdx, delay_min)
-		if opts.quiet: time.sleep(delay); continue
+		if opts.no_count: time.sleep(delay); continue
 		tdx_str = f'{dt.timedelta(seconds=int(tdx))} [{ts_repr(tdx, printf="%s left")}]'
 		sys.stdout.write(f'{line_wipe}Countdown: {tdx_str}')
 		if (tdx_pad := tdx_pad - len(tdx_str)) > 0: sys.stdout.write(' '*tdx_pad)
 		sys.stdout.flush()
 		time.sleep(min(delay, opts.update_interval))
 
-	if not opts.quiet:
+	if not opts.no_count:
 		done_str = 'finished'
 		if (tdx_pad := len(tdx_str) - len(done_str)) > 0: done_str += ' '*tdx_pad
 		sys.stdout.write(f'{line_wipe}Countdown: {done_str}\n')
