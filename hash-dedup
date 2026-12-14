@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 
-import os, sys, re, stat, base64, hashlib as hl, pathlib as pl
+import os, sys, re, stat, base64, hashlib as hl, pathlib as pl, subprocess as sp
 
 
 class adict(dict):
@@ -28,8 +28,7 @@ def print_dups(dups, dups_all, p_out=None):
 	dn = 1
 	for ph, ls in dups.items():
 		n, dn, lsp = len(ls), dn + 1, set()
-		ph_b64 = base64.urlsafe_b64encode(ph).decode().rstrip('=')
-		p_out(f'Duplicate-set #{dn:,} [ {n:,} file(s) ] : {ph_b64} :')
+		p_out(f'Duplicate-set #{dn:,} [ {n:,} file(s) ] : {ph} :')
 		for a in ls: p_out(f'  {a.p.name}'); lsp.add(a.p)
 		if len(ls_orig := dups_all[ph]) != len(ls):
 			for a in ls_orig:
@@ -49,11 +48,27 @@ def main(args=None):
 	parser.add_argument('files_or_dir', nargs='*', help=dd('''
 		Directory to operate on (default=cwd) or a list of filenames/paths in current/same dir.'''))
 
-	group = parser.add_argument_group('How to deduplicate (default = just print duplicates)')
+	group = parser.add_argument_group('Deduplication action (default = just print duplicates)')
 	group.add_argument('-l', '--symlink', action='store_true', help=dd('''
 		Replace duplicate files with a symlink to one file, picked by --pick-* option(s).'''))
 	group.add_argument('-r', '--rm', action='store_true', help=dd('''
 		Remove duplicate files, with one to leave picked by --pick-* option(s).'''))
+	group.add_argument('-f', '--force', action='store_true',
+		help='Ignore errors printed before operation that normally abort it.')
+
+	group = parser.add_argument_group('Extending via external commands')
+	group.add_argument('-H', '--cmd-hash', metavar='sh-cmd', help=dd('''
+		Shell command-line to run for each file to produce unique output for unique files.
+		File is supplied via stdin, use /dev/stdin if command requires filename,
+			whitespace-stripped stdout is used as hash, must be non-empty, with return code 0.
+		Intended for finding files with some specific content similarity,
+			extracted by that command, e.g. a document title or other name in embedded metadata.
+		Default is to use built-in hashlib.blake2b file hash for that.'''))
+	group.add_argument('-s', '--cmd-sort', metavar='sh-cmd', help=dd('''
+		Same as -H/--cmd-hash, but to store output as "cmd" attribute for -S/--pick-sort.
+		Intended to be used for extracting "best file to keep"
+			criteria from file contents, e.g. a version number from embedded metadata.
+		TODO: add useful sort criterias for this output, like sort-by-command, for sed/sort'''))
 
 	group = parser.add_argument_group('Picking "original" file for deduplication',
 		description='Can be combined, in case one of the picks still leaves multiple results')
@@ -61,8 +76,8 @@ def main(args=None):
 		Which file to keep or leave as-is (pick as origin) with -l/--symlink option,
 			by sorting them using some filename attribute (case-insensitive by default)
 			and picking Nth one (default=first) from resulting list.
-		Should be "<attr>[:<flags>][:<n>]",
-			where <attr> is one of: name, name_len, stem, ext, mtime, ctime, btime, uid, gid
+		Should be "<attr>[:<flags>][:<n>]", where <attr> is one of:
+				name, name_len, stem, ext, mtime, ctime, btime, uid, gid, size, cmd
 			Example: name=file_123.jpg name_len=12 stem=file_123 ext=jpg mtime=...
 		Optional <n> suffix is sequential number to pick in resulting list (1=first).
 			<n> can be negative, e.g. -1 to pick last file, or -2 for second-to-last.
@@ -78,6 +93,12 @@ def main(args=None):
 		Example: /rx1/ && !/rx2/ && /rx3/'''))
 
 	opts = parser.parse_args(sys.argv[1:] if args is None else args)
+
+	exit_code = 0
+	def p_err(*args):
+		nonlocal exit_code
+		print('ERROR:', *args, file=sys.stderr)
+		exit_code = 1
 
 	if opts.symlink and opts.rm:
 		parser.error('Only one deduplication action can be specified')
@@ -99,14 +120,26 @@ def main(args=None):
 			os.chdir(p_dir); ps = list(pl.Path(p.name) for p in ps)
 	else: parser.error('No dir/files specified')
 
-	dups = dict()
+	dups, cmd_run = dict(), lambda cmd, src: sp.run(
+		cmd, shell=True, stdin=src, check=True, stdout=sp.PIPE ).stdout.strip()
 	for p in sorted(ps):
-		st = p.stat(follow_symlinks=False)
+		st, cmd = p.stat(follow_symlinks=False), ''
 		if not stat.S_ISREG(st.st_mode): continue
-		with p.open('rb') as src: ph = hl.file_digest(src, hl.blake2b).digest()
-		attrs = adict( p=p, ph=ph, uid=st.st_uid, gid=st.st_gid,
-			name=p.name, name_len=len(p.name), stem=p.stem, ext=p.suffix.lstrip('.'),
-			mtime=st.st_mtime, ctime=st.st_ctime, btime=getattr(st, 'st_btime', 0) )
+		with p.open('rb') as src:
+			try:
+				if not opts.cmd_hash:
+					ph = hl.file_digest(src, hl.blake2b).digest()
+					ph = base64.urlsafe_b64encode(ph).decode().rstrip('=')
+				elif not (ph := cmd_run(opts.cmd_hash, src).decode()):
+					p_err(f'Empty hash-cmd output, ignoring file: {p.name}')
+					continue
+				if opts.cmd_sort: src.seek(0); cmd = cmd_run(opts.cmd_sort, src)
+			except sp.CalledProcessError as err:
+				p_err(f'Sort/hash-cmd failed (code={err.returncode}), ignoring file: {p.name}')
+				continue
+		attrs = adict( p=p, ph=ph, uid=st.st_uid, gid=st.st_gid, name=p.name,
+			name_len=len(p.name), stem=p.stem, ext=p.suffix.lstrip('.'), mtime=st.st_mtime,
+			ctime=st.st_ctime, btime=getattr(st, 'st_btime', 0), size=st.st_size, cmd=cmd )
 		dups.setdefault(ph, list()).append(attrs)
 
 	for ph, ls in list(dups.items()):
@@ -137,13 +170,15 @@ def main(args=None):
 				key = (lsk := sorted(zip(map(sk, ls), range(len(ls)), ls)))[n][0]
 				ls[:] = (a for k, lsn, a in lsk if k == key)
 
-	if not any(dd.values()): return print_dups(dups, dups_all)
+	if not any(dd.values()): print_dups(dups, dups_all); return exit_code
 
 	if dups_err := dict((ph, ls) for ph, ls in dups.items() if len(ls) != 1):
-		p_err = lambda *a,**kw: print(*a, **kw, file=sys.stderr)
-		p_err('ERROR: --pick-* options still result in duplicate files')
+		p_err('--pick-* options still result in duplicate files')
 		print_dups(dups, dups_all, p_err)
-		return 1
+
+	if exit_code and not opts.force:
+		p_err('Exiting before symlinks/renames due to earlier errors')
+		return exit_code
 
 	for ph, ls in dups.items():
 		ak = ls[0]; ax = list(a for a in dups_all[ph] if a.p != ak.p)

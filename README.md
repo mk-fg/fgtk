@@ -515,6 +515,17 @@ etc to `file.bin`, using negative regexp-match to filter-out files with number-s
 Only prints all duplicates and resulting `--pick-*` choices by default,
 when run without any action-related options.
 
+Deduplication can be done any unique file property,
+extracted by arbitrary `-H/--cmd-hash` shell-command, for example:
+
+    hash-dedup -H "otfinfo -qi /dev/stdin | grep -oP '^(Unique ID:\s+)\K.*'
+      | grep -vE ':(OTF|TT)EXPORT$'" -S size:-1 -- some-fonts-dir
+
+...to print duplicate fonts, using [otfinfo] tool to extract "Unique ID" tag
+from font files, ignoring OTFEXPORT/TTEXPORT placeholder-values there.
+
+[otfinfo]: https://www.lcdf.org/type/
+
 <a name=hdr-rnm-hash></a>
 ##### [rnm-hash](rnm-hash)
 
