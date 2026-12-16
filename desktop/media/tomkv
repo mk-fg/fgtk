@@ -349,7 +349,7 @@ def ffmpeg_extract_atts(src_list, p_dst, replace=False, quiet=False):
 				with p.open('rb') as pf: h2 = hl.file_digest(pf, hl.sha256).digest()
 				if h2 == csum.h: continue
 				sz_a, sz_b = (pc.stat().st_size for pc in [csum.p, p])
-				sz_inc, act = '-+'[sz_b > sz_a], 'replacing' if replace else 'discarding'
+				sz_inc, act = '-+'[sz_b >= sz_a], 'replacing' if replace else 'discarding'
 				_warn( src.name, f'Same-name att-file mismatch,'
 					f' {act} it [ {p.name} ]: {sz_repr(sz_a)} {sz_inc}> {sz_repr(sz_b)}' )
 				if not replace: continue
