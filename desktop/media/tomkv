@@ -608,8 +608,9 @@ def main(args=None):
 	sz_src_done = sz_src_proc = sz_dst_done = 0
 	def _skipped_stats_catchup(n):
 		nonlocal sz_src_done, sz_dst_done
-		if not isinstance(n, int): n, src_list = 2, [n] # file instead of path
-		for nc, pc in enumerate(src_list, 1):
+		if isinstance(n, int): srcs = src_list
+		else: n, srcs = 2, [n] # file instead of path
+		for nc, pc in enumerate(srcs, 1):
 			if nc == n: break
 			try: sz_dst = os.stat(pc.dst).st_size
 			except FileNotFoundError: continue
